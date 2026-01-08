@@ -24,7 +24,7 @@ MANIFEST
 
 # PyInstaller
 *.manifest
-*.spec
+# *.spec  # Disabled - we need ward.spec for binary builds
 
 # Installer logs
 pip-log.txt
