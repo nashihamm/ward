@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "ward": {
+      "command": "ward-mcp-server",
+      "env": {
+        "WARD_MAIN_CODEBASE": "/path/to/your/project",
+        "WARD_AUTONOMY_LEVEL": "validated",
+        "WARD_VALIDATION_MODE": "strict"
+      }
+    }
+  }
+}

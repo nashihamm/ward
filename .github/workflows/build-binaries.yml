@@ -1,0 +1,172 @@
+name: Build and Release Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          # macOS builds
+          - os: macos
+            arch: x86_64
+            runner: macos-13
+            python: '3.12'
+          - os: macos
+            arch: arm64
+            runner: macos-14
+            python: '3.12'
+          
+          # Linux builds
+          - os: linux
+            arch: x86_64
+            runner: ubuntu-22.04
+            python: '3.12'
+          - os: linux
+            arch: arm64
+            runner: ubuntu-22.04-arm64
+            python: '3.12'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          pip install -e .
+
+      - name: Build binary
+        run: |
+          pyinstaller ward.spec --clean
+          
+      - name: Rename binary
+        run: |
+          mv dist/ward dist/ward-${{ matrix.os }}-${{ matrix.arch }}
+
+      - name: Test binary
+        run: |
+          chmod +x dist/ward-${{ matrix.os }}-${{ matrix.arch }}
+          dist/ward-${{ matrix.os }}-${{ matrix.arch }} --help
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ward-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/ward-${{ matrix.os }}-${{ matrix.arch }}
+          retention-days: 7
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release
+          find artifacts -type f -name "ward-*" -exec cp {} release/ \;
+          ls -lh release/
+
+      - name: Get version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create checksums
+        run: |
+          cd release
+          sha256sum ward-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Ward ${{ steps.version.outputs.version }}
+          draft: false
+          prerelease: false
+          body: |
+            ## Ward - Universal AI Safety Layer
+            
+            ### 🎉 Standalone Binaries Available!
+            
+            **No Python required!** Download the binary for your platform and run Ward immediately.
+            
+            ### 📥 Quick Install
+            
+            **Universal installer (macOS & Linux):**
+            ```bash
+            curl -sSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash
+            ```
+            
+            **Manual download:**
+            1. Download the binary for your platform below
+            2. Make it executable: `chmod +x ward-*`
+            3. Move to PATH: `sudo mv ward-* /usr/local/bin/ward`
+            
+            ### 🚀 Quick Start
+            
+            ```bash
+            ward run "your-command"    # Run any command safely
+            ward start                 # Start interactive session
+            ward --help                # View all commands
+            ```
+            
+            ### 📦 Available Binaries
+            
+            - `ward-macos-x86_64` - macOS Intel (x86_64)
+            - `ward-macos-arm64` - macOS Apple Silicon (ARM64)
+            - `ward-linux-x86_64` - Linux Intel/AMD (x86_64)
+            - `ward-linux-arm64` - Linux ARM (ARM64)
+            
+            ### 📋 Checksums
+            
+            See `SHA256SUMS` for file integrity verification.
+            
+            ### 🐍 Python Install (Alternative)
+            
+            ```bash
+            pip install ward-ai
+            ```
+            
+            ---
+            
+            **Full Changelog**: https://github.com/${{ github.repository }}/compare/v0.0.9...${{ steps.version.outputs.version }}
+          files: |
+            release/ward-*
+            release/SHA256SUMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
