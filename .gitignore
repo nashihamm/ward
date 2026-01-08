@@ -76,6 +76,9 @@ Thumbs.db
 /logs/
 *.log
 
+# Internal documentation (not tracked)
+docs/
+
 # Temporary files
 *.tmp
 *.temp
