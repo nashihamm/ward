@@ -21,7 +21,7 @@ jobs:
           # macOS builds
           - os: macos
             arch: x86_64
-            runner: macos-13
+            runner: macos-15-large  # Updated from deprecated macos-13
             python: '3.12'
           - os: macos
             arch: arm64
@@ -32,10 +32,6 @@ jobs:
           - os: linux
             arch: x86_64
             runner: ubuntu-22.04
-            python: '3.12'
-          - os: linux
-            arch: arm64
-            runner: ubuntu-22.04-arm64
             python: '3.12'
 
     steps:
@@ -52,6 +48,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
           pip install -e .
+          
+      - name: Verify installation
+        run: |
+          python -c "import ward; print('Ward package imported successfully')"
+          python -c "import mcp; print('MCP package imported successfully')"
 
       - name: Build binary
         run: |
